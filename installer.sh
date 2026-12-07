@@ -15,6 +15,7 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 LANG_CHOICE="en"
+NON_INTERACTIVE=0
 
 for arg in "$@"; do
   case "$arg" in
