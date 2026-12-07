@@ -56,8 +56,26 @@ The interactive installer (`EN` / `RU`) will:
    - Auto-issue a certificate for your server IP or domain (via Certbot ACME, with automatic 365-day ECDSA P-256 SAN fallback), **or**
    - Bind paths to your own `fullchain.pem` and `privkey.pem` (verified for key-pair match).
    - Or run HTTPS-disabled (HTTP only, for use behind a trusted reverse proxy).
-4. Create your administrator username and strong password (stored strictly as a `scrypt` hash inside `0600` `.env`).
+4. Create your administrator username and password (**minimum 8 characters**, stored strictly as a `scrypt` hash inside `0600` `.env`).
+   - In **non-interactive mode** (`curl | bash` without a TTY), a random 12-character alphanumeric password is auto-generated and printed at the end. Save it — it will not be shown again.
 5. Build the production bundle, open the panel port in UFW, and register the `vps-sentinel` service in PM2 for automatic startup on reboot.
+
+> **One-command installation** (`curl ... | sudo bash`) runs fully automatically: repo is cloned from `https://github.com/dSerGout/sentiniel.git`, port `5000` is used, SSL is auto-obtained for the detected IP, and a random admin password is generated.
+
+### Manual Step-by-Step Installation
+
+If you prefer to run the installer manually with full interaction:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh -o /tmp/installer.sh
+sudo bash /tmp/installer.sh
+```
+
+You will be prompted for:
+- Installation directory (default `/opt/vps-sentinel`)
+- Panel port (default `5000`)
+- SSL/TLS mode (auto Let's Encrypt / custom cert / HTTP only)
+- Admin username (default `admin`) and password (minimum 8 characters)
 ### Manual Development / Setup
 
 ```bash
@@ -131,8 +149,26 @@ curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.s
    - Автоматический выпуск для IP-адреса или домена (через Certbot ACME либо резервный ECDSA P-256 SAN-сертификат на 365 дней), **или**
    - Подключение ваших файлов `fullchain.pem` и `privkey.pem` (с проверкой соответствия ключа и сертификата).
    - Или HTTP без HTTPS (для работы за доверенным обратным прокси).
-4. Установит логин и надёжный пароль администратора (в `.env` сохраняется только `scrypt`-хэш с правами `0600`).
+4. Установит логин и пароль администратора (**минимум 8 символов**, в `.env` сохраняется только `scrypt`-хэш с правами `0600`).
+   - В **неинтерактивном режиме** (`curl | bash` без терминала) пароль генерируется случайным (12 символов, буквы и цифры) и выводится в конце установки. Сохраните его — он не будет показан повторно.
 5. Выполнит сборку проекта, откроет выбранный порт в UFW и запустит службу `vps-sentinel` через PM2 с автозапуском.
+
+> **Однострочная установка** (`curl ... | sudo bash`) работает полностью автоматически: клонируется репозиторий `https://github.com/dSerGout/sentiniel.git`, используется порт `5000`, SSL выпускается автоматически для обнаруженного IP, пароль админа генерируется случайно.
+
+### Пошаговая ручная установка
+
+Если вы предпочитаете запустить установщик вручную с полным интерактивом:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh -o /tmp/installer.sh
+sudo bash /tmp/installer.sh
+```
+
+Вам будет предложено ввести:
+- Директорию установки (по умолчанию `/opt/vps-sentinel`)
+- Порт панели (по умолчанию `5000`)
+- Режим SSL/TLS (авто Let's Encrypt / свой сертификат / только HTTP)
+- Логин администратора (по умолчанию `admin`) и пароль (минимум 8 символов)
 ### Ручной запуск для разработки
 
 ```bash

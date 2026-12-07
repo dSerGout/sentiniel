@@ -404,7 +404,8 @@ if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
 fi
 
 if [[ "$NON_INTERACTIVE" -eq 1 && -z "${ADMIN_PASS:-}" ]]; then
-  ADMIN_PASS="$(openssl rand -base64 24 | tr -d '=+/' | cut -c1-24)"
+  ADMIN_PASS="$(openssl rand -base64 18 | tr -dc 'a-zA-Z0-9' | fold -w 12 | head -n 1)"
+  warn "$(t 'WARNING: Auto-generated admin password is used. This is NOT secure for production. Change it after first login.' 'ВНИМАНИЕ: Используется сгенерированный пароль администратора. Это НЕ безопасно для продакшена. Смените его после первого входа.')"
   info "$(t 'Admin password generated automatically (non-interactive mode).' 'Пароль администратора сгенерирован автоматически (режим без вопросов).')"
 elif [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
@@ -422,8 +423,8 @@ else
     continue
   fi
 
-  if [[ "${#ADMIN_PASS}" -lt 10 ]] || ! [[ "$ADMIN_PASS" =~ [a-z] ]] || ! [[ "$ADMIN_PASS" =~ [A-Z] ]] || ! [[ "$ADMIN_PASS" =~ [0-9!@#\$%^\&\*\(\)_+\-=\[\]\{\}\;\':\",.\<\>?/\\\|~] ]]; then
-    warn "$(t 'Password is too weak (need >=10 chars, lowercase, uppercase, and a digit or symbol).' 'Слабый пароль (нужно >=10 символов, строчные, заглавные буквы и цифра/символ).')"
+  if [[ "${#ADMIN_PASS}" -lt 8 ]]; then
+    warn "$(t 'Password is too short (need >= 8 characters).' 'Слишком короткий пароль (нужно не менее 8 символов).')"
     continue
   fi
   break
@@ -434,8 +435,8 @@ if [[ -z "${ADMIN_PASS:-}" ]]; then
   err "$(t 'ADMIN_PASS is required.' 'Требуется ADMIN_PASS.')"
   exit 1
 fi
-if [[ "${#ADMIN_PASS}" -lt 10 ]] || ! [[ "$ADMIN_PASS" =~ [a-z] ]] || ! [[ "$ADMIN_PASS" =~ [A-Z] ]] || ! [[ "$ADMIN_PASS" =~ [^a-zA-Z0-9] ]]; then
-  err "$(t 'ADMIN_PASS is too weak.' 'ADMIN_PASS слишком слабый.')"
+if [[ "${#ADMIN_PASS}" -lt 8 ]]; then
+  err "$(t 'ADMIN_PASS is too short.' 'ADMIN_PASS слишком короткий (нужно не менее 8 символов).')"
   exit 1
 fi
 if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
@@ -521,6 +522,10 @@ echo -e "${GREEN}${BOLD}  $(t 'Installation Complete!' 'Установка ус�
 echo -e "${GREEN}${BOLD}==============================================================${NC}"
 echo -e "  $(t 'Panel URL:' 'Адрес панели:')   ${BOLD}${PROTO}://${ACCESS_HOST}:${PANEL_PORT}${NC}"
 echo -e "  $(t 'Username:'  'Логин:')         ${BOLD}${ADMIN_USER}${NC}"
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
+  echo -e "  $(t 'Password:'  'Пароль:')         ${BOLD}${ADMIN_PASS}${NC}"
+  echo -e "  ${RED}$(t 'WARNING: Save this password! It will not be shown again.' 'ВНИМАНИЕ: Сохраните пароль! Он больше не будет показан.')${NC}"
+fi
 echo -e "  $(t 'Install dir:' 'Директория:')  ${INSTALL_DIR}"
 echo -e "  $(t 'Manage:'    'Управление:')    pm2 status | pm2 logs vps-sentinel | pm2 restart vps-sentinel"
 echo -e "${GREEN}${BOLD}==============================================================${NC}"
