@@ -397,7 +397,7 @@ if [[ -z "${ADMIN_PASS:-}" ]]; then
   err "$(t 'ADMIN_PASS is required.' 'Требуется ADMIN_PASS.')"
   exit 1
 fi
-if [[ "${#ADMIN_PASS}" -lt 10 ]] || ! [[ "$ADMIN_PASS" =~ [a-z] ]] || ! [[ "$ADMIN_PASS" =~ [A-Z] ]] || ! [[ "$ADMIN_PASS" =~ [0-9!@#\$%^&*\(\)_+=\[\]\{\}\;':",.<>?/\\|~] ]]; then
+if [[ "${#ADMIN_PASS}" -lt 10 ]] || ! [[ "$ADMIN_PASS" =~ [a-z] ]] || ! [[ "$ADMIN_PASS" =~ [A-Z] ]] || ! [[ "$ADMIN_PASS" =~ [^a-zA-Z0-9] ]]; then
   err "$(t 'ADMIN_PASS is too weak.' 'ADMIN_PASS слишком слабый.')"
   exit 1
 fi
