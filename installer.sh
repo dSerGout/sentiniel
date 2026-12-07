@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Sentiniel — Server Panel Installer (EN / RU)
+# Sentiniel — Server Panel Installer (EN / RU) 
 # One-line: curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh | bash
 # ==============================================================================
 
