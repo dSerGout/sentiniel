@@ -16,6 +16,12 @@ NC='\033[0m'
 
 LANG_CHOICE="en"
 NON_INTERACTIVE=0
+REPO_URL=""
+
+# When piped via curl | bash, stdin is not a TTY -> force non-interactive
+if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
+  NON_INTERACTIVE=1
+fi
 
 for arg in "$@"; do
   case "$arg" in
@@ -68,7 +74,12 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# When running via curl | bash, BASH_SOURCE may be empty; fall back to $0 / pwd
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+else
+  SCRIPT_DIR="$(pwd)"
+fi
 
 # ------------------------------------------------------------------------------
 # 1. Detect Package Manager & Install Prerequisites
@@ -155,7 +166,7 @@ if [[ -f "$SCRIPT_DIR/package.json" && -f "$SCRIPT_DIR/server.ts" ]]; then
 fi
 
 echo ""
-if [[ "$NON_INTERACTIVE" -eq 1 && -n "${INSTALL_DIR:-}" ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${INSTALL_DIR:-}" ]]; then
   :
@@ -230,7 +241,7 @@ echo -e "${BOLD}$(t 'SSL / TLS Certificate Configuration' 'Настройка SS
 echo "  [1] $(t "Auto-obtain certificate for IP or domain (detected IP: $DETECTED_IP)" "Автоматически выпустить сертификат для IP или домена (IP: $DETECTED_IP)")"
 echo "  [2] $(t 'Provide paths to an existing certificate (fullchain.pem & privkey.pem)' 'Указать путь к своему сертификату (fullchain.pem и privkey.pem)')"
 echo "  [3] $(t 'Disable HTTPS for now (HTTP only)' 'Пока без HTTPS (только HTTP)')"
-if [[ "$NON_INTERACTIVE" -eq 1 && -n "${SSL_MODE:-}" ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${SSL_MODE:-}" ]]; then
   :
@@ -269,7 +280,7 @@ generate_self_signed_san() {
 }
 
 if [[ "$SSL_MODE" == "1" ]]; then
-  if [[ "$NON_INTERACTIVE" -eq 1 && -n "${CERT_HOST:-}" ]]; then
+  if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
     :
   elif [[ -n "${CERT_HOST:-}" ]]; then
     :
@@ -311,7 +322,7 @@ if [[ "$SSL_MODE" == "1" ]]; then
   fi
 
 elif [[ "$SSL_MODE" == "2" ]]; then
-  if [[ "$NON_INTERACTIVE" -eq 1 && -n "${SSL_CERT_PATH:-}" && -n "${SSL_KEY_PATH:-}" ]]; then
+  if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
     :
   elif [[ -n "${SSL_CERT_PATH:-}" && -n "${SSL_KEY_PATH:-}" ]]; then
     :
@@ -354,7 +365,7 @@ fi
 echo ""
 echo -e "${BOLD}$(t 'Panel Administrator Credentials' 'Учётные данные администратора панели')${NC}"
 
-if [[ "$NON_INTERACTIVE" -eq 1 && -n "${ADMIN_USER:-}" ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${ADMIN_USER:-}" ]]; then
   :
@@ -377,7 +388,7 @@ if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   info "$(t "Admin user: $ADMIN_USER" "Администратор: $ADMIN_USER")"
 fi
 
-if [[ "$NON_INTERACTIVE" -eq 1 && -n "${ADMIN_PASS:-}" ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${ADMIN_PASS:-}" ]]; then
   :
@@ -462,7 +473,7 @@ if command -v ufw >/dev/null 2>&1; then
     ufw allow "${PANEL_PORT}/tcp" >/dev/null
     ok "$(t "Opened TCP port ${PANEL_PORT} in UFW." "Порт ${PANEL_PORT}/tcp открыт в UFW.")"
   else
-    if [[ "$NON_INTERACTIVE" -eq 1 && -n "${ENABLE_UFW:-}" ]]; then :; elif [[ -n "${ENABLE_UFW:-}" ]]; then :; else read -r -p "$(t "UFW is inactive. Enable UFW with SSH (22/tcp) + Panel (${PANEL_PORT}/tcp)? [y/N]: " "UFW не активен. Включить UFW с SSH (22/tcp) и панелью (${PANEL_PORT}/tcp)? [y/N]: ")" ENABLE_UFW || true; fi
+    if [[ "$NON_INTERACTIVE" -eq 1 ]]; then :; elif [[ -n "${ENABLE_UFW:-}" ]]; then :; else read -r -p "$(t "UFW is inactive. Enable UFW with SSH (22/tcp) + Panel (${PANEL_PORT}/tcp)? [y/N]: " "UFW не активен. Включить UFW с SSH (22/tcp) и панелью (${PANEL_PORT}/tcp)? [y/N]: ")" ENABLE_UFW || true; fi
     if [[ "$ENABLE_UFW" =~ ^[YyДд]$ ]]; then
       ufw allow 22/tcp >/dev/null
       ufw allow "${PANEL_PORT}/tcp" >/dev/null
