@@ -207,7 +207,7 @@ mkdir -p "$INSTALL_DIR/data" "$INSTALL_DIR/backups"
 # 3. Panel Port
 # ------------------------------------------------------------------------------
 echo ""
-if [[ "$NON_INTERACTIVE" -eq 1 && -n "${PANEL_PORT:-}" ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${PANEL_PORT:-}" ]]; then
   :
@@ -388,7 +388,10 @@ if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   info "$(t "Admin user: $ADMIN_USER" "Администратор: $ADMIN_USER")"
 fi
 
-if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
+if [[ "$NON_INTERACTIVE" -eq 1 && -z "${ADMIN_PASS:-}" ]]; then
+  ADMIN_PASS="$(openssl rand -base64 24 | tr -d '=+/' | cut -c1-24)"
+  info "$(t 'Admin password generated automatically (non-interactive mode).' 'Пароль администратора сгенерирован автоматически (режим без вопросов).')"
+elif [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
 elif [[ -n "${ADMIN_PASS:-}" ]]; then
   :
