@@ -1,0 +1,6 @@
+{
+  "name": "Sentiniel",
+  "description": "Sentiniel — панель управления VPS — мониторинг нагрузки, защита периметра, SSH-консоль, фаервол, VPN, SSL/TLS и автоматические бэкапы",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
