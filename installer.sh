@@ -196,7 +196,22 @@ else
     read -r -p "$(t "Git repository URL to clone [$DEFAULT_REPO_URL]: " "URL Git-репозитория для клонирования [$DEFAULT_REPO_URL]: ")" REPO_URL || true
     REPO_URL="${REPO_URL:-$DEFAULT_REPO_URL}"
   fi
-  info "$(t "Cloning $REPO_URL into $INSTALL_DIR..." "Клонирование $REPO_URL в $INSTALL_DIR...")"
+  if [[ -d "$INSTALL_DIR" && -n "$(ls -A "$INSTALL_DIR" 2>/dev/null)" ]]; then
+  if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
+    warn "$(t 'Directory $INSTALL_DIR already exists and is not empty. Removing...' 'Директория $INSTALL_DIR уже существует и не пуста. Удаление...')"
+    rm -rf "$INSTALL_DIR"
+  else
+    while true; do
+      read -r -p "$(t "Directory $INSTALL_DIR already exists and is not empty. Remove and re-clone? [y/N]: " "Директория $INSTALL_DIR уже существует и не пуста. Удалить и клонировать заново? [y/N]: ")" overwrite || true
+      case "$overwrite" in
+        [YyДд]) rm -rf "$INSTALL_DIR"; break ;;
+        [NnНн]) err "$(t 'Installation aborted.' 'Установка прервана.')"; exit 1 ;;
+        *) warn "$(t 'Please answer y or n.' 'Пожалуйста, ответьте y или n.')" ;;
+      esac
+    done
+  fi
+fi
+info "$(t "Cloning $REPO_URL into $INSTALL_DIR..." "Клонирование $REPO_URL в $INSTALL_DIR...")"
   git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
 fi
 
