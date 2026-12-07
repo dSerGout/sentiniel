@@ -48,6 +48,26 @@ Or run non-interactively with environment variables:
 curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh | sudo bash -s -- --non-interactive   PANEL_PORT=5000   INSTALL_DIR=/opt/vps-sentinel   SSL_MODE=1   ADMIN_USER=admin   ADMIN_PASS='YourStrongPassword123!'
 ```
 
+Available installer flags:
+
+| Flag | Description |
+| :--- | :--- |
+| `--non-interactive` or `-y` | Skip all interactive prompts (auto mode for `curl \| bash`) |
+| `--skip-build` | Skip `npm run build` (useful if `dist/` already exists or for faster re-install) |
+| `--lang=ru` or `--lang=en` | Force installer language |
+
+Environment variables:
+
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `SKIP_BUILD=1` | Skip the production build step | `0` |
+| `REPO_URL` | Git repository URL to clone | `https://github.com/dSerGout/sentiniel.git` |
+| `INSTALL_DIR` | Target installation directory | `/opt/vps-sentinel` |
+| `PANEL_PORT` | Web panel TCP port | `5000` |
+| `SSL_MODE` | `1`=auto cert, `2`=custom cert, `3`=HTTP only | `1` |
+| `ADMIN_USER` | Administrator username | `admin` |
+| `ADMIN_PASS` | Administrator password (min 8 chars) | Auto-generated (non-interactive) |
+
 The interactive installer (`EN` / `RU`) will:
 
 1. Install Node.js 22 LTS, PM2, `openssl`, `ufw`, and `certbot` if missing.

@@ -17,6 +17,7 @@ NC='\033[0m'
 LANG_CHOICE="en"
 NON_INTERACTIVE=0
 REPO_URL=""
+SKIP_BUILD=0
 
 # When piped via curl | bash, stdin is not a TTY -> force non-interactive
 if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
@@ -28,6 +29,7 @@ for arg in "$@"; do
     --lang=ru) LANG_CHOICE="ru" ;;
     --lang=en) LANG_CHOICE="en" ;;
     --non-interactive|-y) NON_INTERACTIVE=1 ;;
+    --skip-build) SKIP_BUILD=1 ;;
   esac
 done
 
@@ -480,9 +482,15 @@ else
   npm install --silent
 fi
 
-info "$(t 'Building frontend & backend bundle...' 'Сборка production-бандла...')"
-npm run build
-ok "$(t 'Build completed successfully.' 'Сборка успешно завершена.')"
+if [[ "$SKIP_BUILD" -eq 1 ]]; then
+  warn "$(t 'Skipping build (SKIP_BUILD=1).' 'Пропуск сборки (SKIP_BUILD=1).')"
+elif [[ -f "$INSTALL_DIR/dist/server.cjs" ]]; then
+  warn "$(t 'Build artifacts already exist. Skipping npm run build.' 'Файлы сборки уже существуют. Пропуск npm run build.')"
+else
+  info "$(t 'Building frontend & backend bundle...' 'Сборка production-бандла...')"
+  npm run build
+  ok "$(t 'Build completed successfully.' 'Сборка успешно завершена.')"
+fi
 
 # ------------------------------------------------------------------------------
 # 8. Firewall (UFW) Configuration
