@@ -66,6 +66,13 @@ t() {
   fi
 }
 
+STEP=0
+TOTAL_STEPS=10
+step() {
+  STEP=$((STEP + 1))
+  local pct=$(( STEP * 100 / TOTAL_STEPS ))
+  echo -e "${CYAN}[${pct}%]${NC} ${BOLD}Step ${STEP}/${TOTAL_STEPS}:${NC} $1"
+}
 info()    { echo -e "${CYAN}[INFO]${NC} $1"; }
 ok()      { echo -e "${GREEN}[OK]${NC} $1"; }
 warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
@@ -86,7 +93,7 @@ fi
 # ------------------------------------------------------------------------------
 # 1. Detect Package Manager & Install Prerequisites
 # ------------------------------------------------------------------------------
-info "$(t 'Checking system dependencies...' 'Проверка системных зависимостей...')"
+step "$(t 'Checking system dependencies...' 'Проверка системных зависимостей...')"
 
 PKG_MGR=""
 if command -v apt-get >/dev/null 2>&1; then
@@ -161,6 +168,7 @@ ok "PM2 $(pm2 -v)"
 # ------------------------------------------------------------------------------
 # 2. Target Installation Directory
 # ------------------------------------------------------------------------------
+step "$(t 'Target installation directory...' 'Целевая директория установки...')"
 DEFAULT_DIR="/opt/vps-sentinel"
 DEFAULT_REPO_URL="https://github.com/dSerGout/sentiniel.git"
 if [[ -f "$SCRIPT_DIR/package.json" && -f "$SCRIPT_DIR/server.ts" ]]; then
@@ -223,6 +231,7 @@ mkdir -p "$INSTALL_DIR/data" "$INSTALL_DIR/backups"
 # ------------------------------------------------------------------------------
 # 3. Panel Port
 # ------------------------------------------------------------------------------
+step "$(t 'Configuring panel port...' 'Настройка порта панели...')"
 echo ""
 if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
   :
@@ -250,6 +259,7 @@ fi
 # ------------------------------------------------------------------------------
 # 4. SSL / TLS Certificate Configuration
 # ------------------------------------------------------------------------------
+step "$(t 'SSL / TLS certificate configuration...' 'Настройка SSL / TLS сертификата...')"
 DETECTED_IP="$(curl -4s --max-time 4 https://api.ipify.org || hostname -I | awk '{print $1}' || echo '127.0.0.1')"
 DETECTED_IP="$(echo "$DETECTED_IP" | tr -d '[:space:]')"
 
@@ -379,6 +389,7 @@ fi
 # ------------------------------------------------------------------------------
 # 5. Administrator Account Setup (scrypt Hash)
 # ------------------------------------------------------------------------------
+step "$(t 'Administrator account setup...' 'Настройка учётной записи администратора...')"
 echo ""
 echo -e "${BOLD}$(t 'Panel Administrator Credentials' 'Учётные данные администратора панели')${NC}"
 
@@ -460,6 +471,7 @@ SESSION_SECRET="$(openssl rand -hex 32)"
 # ------------------------------------------------------------------------------
 # 6. Write Secured .env File
 # ------------------------------------------------------------------------------
+step "$(t 'Writing secured .env file...' 'Запись защищённого файла .env...')"
 cat > "$INSTALL_DIR/.env" <<EOF
 NODE_ENV=production
 PORT=${PANEL_PORT}
@@ -475,19 +487,19 @@ ok "$(t '.env created with permissions 0600 (password stored strictly as scrypt 
 # ------------------------------------------------------------------------------
 # 7. Install Dependencies & Build Production Bundle
 # ------------------------------------------------------------------------------
-info "$(t 'Installing Node.js dependencies...' 'Установка зависимостей Node.js...')"
+step "$(t 'Installing Node.js dependencies...' 'Установка зависимостей Node.js...')"
 if [[ -f "$INSTALL_DIR/package-lock.json" ]]; then
   npm ci --silent
 else
   npm install --silent
 fi
 
+step "$(t 'Building production bundle...' 'Сборка production-бандла...')"
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   warn "$(t 'Skipping build (SKIP_BUILD=1).' 'Пропуск сборки (SKIP_BUILD=1).')"
 elif [[ -f "$INSTALL_DIR/dist/server.cjs" ]]; then
   warn "$(t 'Build artifacts already exist. Skipping npm run build.' 'Файлы сборки уже существуют. Пропуск npm run build.')"
 else
-  info "$(t 'Building frontend & backend bundle...' 'Сборка production-бандла...')"
   npm run build
   ok "$(t 'Build completed successfully.' 'Сборка успешно завершена.')"
 fi
@@ -495,6 +507,7 @@ fi
 # ------------------------------------------------------------------------------
 # 8. Firewall (UFW) Configuration
 # ------------------------------------------------------------------------------
+step "$(t 'Configuring firewall (UFW)...' 'Настройка файрвола UFW...')"
 if command -v ufw >/dev/null 2>&1; then
   if ufw status | grep -qi "Status: active"; then
     ufw allow "${PANEL_PORT}/tcp" >/dev/null
@@ -513,7 +526,7 @@ fi
 # ------------------------------------------------------------------------------
 # 9. Start / Persist Service with PM2
 # ------------------------------------------------------------------------------
-info "$(t 'Starting Sentiniel with PM2...' 'Запуск Sentiniel через PM2...')"
+step "$(t 'Starting Sentiniel with PM2...' 'Запуск Sentiniel через PM2...')"
 pm2 delete vps-sentinel >/dev/null 2>&1 || true
 PORT="$PANEL_PORT" NODE_ENV=production pm2 start dist/server.cjs --name vps-sentinel --cwd "$INSTALL_DIR"
 pm2 save >/dev/null
@@ -523,6 +536,8 @@ PROTO="http"
 if [[ -n "$SSL_CERT_PATH" && -n "$SSL_KEY_PATH" ]]; then
   PROTO="https"
 fi
+
+step "$(t 'Installation complete.' 'Установка завершена.')"
 
 echo ""
 echo -e "${GREEN}${BOLD}==============================================================${NC}"
