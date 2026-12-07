@@ -4,7 +4,7 @@
 
 Self-hosted Linux VPS control panel: real-time telemetry, DDoS/intrusion shield, AI server manager, SSH terminal, firewall/VPN control, SSL/TLS and automated backups.
 
-🌐 **Language / Язык:** [🇬🇧 English](#-english) · [🇷🇺 Русский](#-русский)
+🌐 **Language / Язык:** [🇬🇧 English](#-english) · [🇷🇺 Русский](#-русский) · [📘 English guide](docs/en.md) · [📘 Русская инструкция](docs/ru.md)
 
 </div>
 
