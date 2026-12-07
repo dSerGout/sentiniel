@@ -149,6 +149,7 @@ ok "PM2 $(pm2 -v)"
 # 2. Target Installation Directory
 # ------------------------------------------------------------------------------
 DEFAULT_DIR="/opt/vps-sentinel"
+DEFAULT_REPO_URL="https://github.com/dSerGout/sentiniel.git"
 if [[ -f "$SCRIPT_DIR/package.json" && -f "$SCRIPT_DIR/server.ts" ]]; then
   DEFAULT_DIR="$SCRIPT_DIR"
 fi
@@ -178,7 +179,13 @@ if [[ -f "$SCRIPT_DIR/package.json" && -f "$SCRIPT_DIR/server.ts" ]]; then
     fi
   fi
 else
-  read -r -p "$(t 'Git repository URL to clone: ' 'URL Git-репозитория для клонирования: ')" REPO_URL
+  if [[ "$NON_INTERACTIVE" -eq 1 && -z "${REPO_URL:-}" ]]; then
+    REPO_URL="$DEFAULT_REPO_URL"
+  elif [[ -z "${REPO_URL:-}" ]]; then
+    read -r -p "$(t "Git repository URL to clone [$DEFAULT_REPO_URL]: " "URL Git-репозитория для клонирования [$DEFAULT_REPO_URL]: ")" REPO_URL || true
+    REPO_URL="${REPO_URL:-$DEFAULT_REPO_URL}"
+  fi
+  info "$(t "Cloning $REPO_URL into $INSTALL_DIR..." "Клонирование $REPO_URL в $INSTALL_DIR...")"
   git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
 fi
 
