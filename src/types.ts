@@ -429,3 +429,97 @@ export interface AiManagerConfig {
   customInstructions: string;
 }
 
+// --- Автообновление панели (GitHub Releases) ---
+
+export interface PanelUpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseUrl: string;
+  tagName: string;
+  name: string;
+  body: string; // changelog / что нового
+  publishedAt: string;
+  assets: PanelUpdateAsset[];
+}
+
+export interface PanelUpdateAsset {
+  name: string;
+  browserDownloadUrl: string;
+  size: number;
+  downloadCount: number;
+}
+
+export interface PanelUpdateState {
+  lastChecked: number | null;
+  updateInfo: PanelUpdateInfo | null;
+  checking: boolean;
+  installInProgress: boolean;
+  installLog: string[];
+}
+
+// --- Двухфакторная аутентификация (TOTP / Authenticator App) ---
+
+export type TwoFactorMode = 'none' | 'password_only' | 'password_plus_2fa' | '2fa_only';
+
+export interface TwoFactorSettings {
+  enabled: boolean;
+  mode: TwoFactorMode;
+  secret: string | null; // base32 secret
+  backupCodes: string[]; // 8 one-time recovery codes
+  qrCodeUrl: string | null; // otpauth:// URL
+  verifiedAt: number | null;
+}
+
+export interface TOTPSecret {
+  secret: string; // base32
+  uri: string; // otpauth://totp/VPS%20Sentinel:admin?secret=...&issuer=VPS%20Sentinel
+  qrCodeDataUrl: string; // data:image/svg+xml;base64,...
+  backupCodes: string[];
+}
+
+export interface VerifyTOTPRequest {
+  token: string; // 6-digit code
+  backupCode?: string;
+}
+
+export interface VerifyTOTPResponse {
+  success: boolean;
+  token?: string; // session token on success
+  error?: string;
+  remainingBackupCodes?: number;
+}
+
+// --- WireGuard VPN реал-конфиги ---
+
+export interface WireGuardPeerConfig {
+  name: string;
+  privateKey: string;
+  publicKey: string;
+  presharedKey: string | null;
+  allowedIp: string;
+  enabled: boolean;
+  createdAt: string;
+  // Опциональная телеметрия, если пир синхронизирован с wg-интерфейсом
+  rxBytes?: number;
+  txBytes?: number;
+  lastHandshake?: number;
+  status?: 'online' | 'idle' | 'offline';
+}
+
+export interface WireGuardServerConfig {
+  enabled: boolean;
+  listenPort: number;
+  serverSubnet: string;
+  serverEndpoint: string; // real public IP:port
+  privateKey: string;
+  publicKey: string;
+  listenPortRange: string;
+  peers: WireGuardPeerConfig[];
+}
+
+// Расширяем VpnServerConfig полями WireGuard
+export interface VpnServerConfigExtended extends VpnServerConfig {
+  wireguard?: WireGuardServerConfig;
+}
+

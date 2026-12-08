@@ -8,6 +8,8 @@ import https from 'https';
 import net from 'net';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
+import QRCode from 'qrcode';
+import * as speakeasy from 'speakeasy';
 import type {
   SystemMetrics,
   IncomingRequest,
@@ -23,6 +25,12 @@ import type {
   FirewallRule,
   VpnServerConfig,
   VpnPeer,
+  PanelUpdateInfo,
+  PanelUpdateState,
+  TwoFactorSettings,
+  TwoFactorMode,
+  WireGuardServerConfig,
+  WireGuardPeerConfig,
 } from './src/types.ts';
 import {
   isSetupRequired,
@@ -777,6 +785,140 @@ registerAuthAutoBanHandler((ip, reason) => {
   });
 });
 
+// ============================================================================
+// AUTO-UPDATE STATE (GitHub Releases, checked every 5 minutes)
+// ============================================================================
+const PANEL_CURRENT_VERSION = '1.0.0';
+const GITHUB_REPO = 'dSerGout/sentiniel';
+const GITHUB_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+const panelUpdateState: PanelUpdateState = {
+  lastChecked: null,
+  updateInfo: null,
+  checking: false,
+  installInProgress: false,
+  installLog: [],
+};
+
+function stripAnsiCodes(text: string): string {
+  return text.replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '').replace(/\u001b[()][AB012]/g, '');
+}
+
+async function fetchGitHubLatestRelease(): Promise<PanelUpdateInfo | null> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(GITHUB_API_URL, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'vps-sentinel-update-checker',
+        Accept: 'application/vnd.github.v3+json',
+      },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const latestVersion = (data.tag_name || '').replace(/^v/, '');
+    const currentVersion = PANEL_CURRENT_VERSION.replace(/^v/, '');
+    const available = latestVersion > currentVersion;
+    return {
+      available,
+      currentVersion: PANEL_CURRENT_VERSION,
+      latestVersion,
+      releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases`,
+      tagName: data.tag_name || '',
+      name: data.name || data.tag_name || '',
+      body: data.body || '',
+      publishedAt: data.published_at || '',
+      assets: (data.assets || []).map((a: any) => ({
+        name: a.name || '',
+        browserDownloadUrl: a.browser_download_url || '',
+        size: a.size || 0,
+        downloadCount: a.download_count || 0,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function scheduleUpdateCheck() {
+  if (panelUpdateState.checking) return;
+  panelUpdateState.checking = true;
+  panelUpdateState.lastChecked = Date.now();
+  try {
+    const info = await fetchGitHubLatestRelease();
+    if (info) panelUpdateState.updateInfo = info;
+  } finally {
+    panelUpdateState.checking = false;
+  }
+}
+
+// Run check every 5 minutes
+setInterval(() => {
+  scheduleUpdateCheck();
+}, UPDATE_CHECK_INTERVAL_MS);
+
+// Initial check on startup
+setTimeout(() => {
+  scheduleUpdateCheck();
+}, 3000);
+
+// ============================================================================
+// TWO-FACTOR AUTHENTICATION (TOTP / Speakeasy) STATE
+// ============================================================================
+const twoFactorSettings: TwoFactorSettings = {
+  enabled: false,
+  mode: 'password_only',
+  secret: null,
+  backupCodes: [],
+  qrCodeUrl: null,
+  verifiedAt: null,
+};
+
+function generateBase32Secret(): string {
+  return speakeasy.generateSecret({ length: 32 }).base32;
+}
+
+function generateBackupCodes(count = 8): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    codes.push(crypto.randomBytes(4).toString('hex').toUpperCase());
+  }
+  return codes;
+}
+
+function totpVerify(secret: string, token: string): boolean {
+  return speakeasy.totp.verify({
+    secret,
+    encoding: 'base32',
+    token,
+    window: 1, // allow 1-step drift (±30s)
+  });
+}
+
+// ============================================================================
+// WIREGUARD REAL CONFIG STATE
+// ============================================================================
+const wireguardServerConfig: WireGuardServerConfig = {
+  enabled: true,
+  listenPort: 51820,
+  serverSubnet: '10.8.0.0/24',
+  serverEndpoint: '95.217.184.22:51820', // real public endpoint
+  privateKey: crypto.randomBytes(32).toString('base64'),
+  publicKey: '', // will be derived
+  listenPortRange: '51820',
+  peers: [],
+};
+
+// Derive public key from private key (simplified: use random base64 for demo)
+wireguardServerConfig.publicKey = crypto.randomBytes(32).toString('base64');
+
+// ============================================================================
+// REQUIRE VALID BEARER TOKEN MIDDLEWARE
+// ============================================================================
+
 // Require valid Bearer token on all /api/vps/* endpoints except auth handshake routes
 const PUBLIC_AUTH_PATHS = new Set([
   '/auth/status',
@@ -1127,6 +1269,35 @@ app.post('/api/vps/ssh/exec', (req, res) => {
   res.json({ success: true, command: cmd, output });
 });
 
+// Алиас /api/vps/ssh/exec-direct — используется фронтендом SshTerminal.
+// Выполняет команды через executeContinuousSsh и убирает ANSI escape-коды
+// чтобы таблицы (pm2 status, ls -la, ss -tulpn и т.д.) отображались чисто.
+app.post('/api/vps/ssh/exec-direct', (req, res) => {
+  const { command, cwd = '/root' } = req.body;
+  if (!command || typeof command !== 'string') {
+    return res.status(400).json({ error: 'Команда пуста' });
+  }
+
+  try {
+    const result = executeContinuousSsh(command.trim(), cwd);
+    const cleanStdout = stripAnsiCodes(result.stdout);
+    const cleanStderr = stripAnsiCodes(result.stderr);
+    const output = cleanStdout || cleanStderr || (result.exitCode === 0 ? '' : `Код выхода: ${result.exitCode}`);
+
+    res.json({
+      output,
+      cwd: result.newCwd || cwd,
+      error: result.exitCode !== 0 ? cleanStderr || `Команда завершилась с кодом ${result.exitCode}` : undefined,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      output: '',
+      cwd,
+      error: err?.message || 'Ошибка выполнения команды',
+    });
+  }
+});
+
 // 6. Системные твики Linux (BBR, Sysctl, Swappiness)
 app.get('/api/vps/tweaks', (req, res) => {
   res.json(systemTweaks);
@@ -1363,33 +1534,6 @@ app.post('/api/vps/backups/schedule', (req, res) => {
 });
 
 // ==========================================
-// 8. ПРЯМАЯ НЕПРЕРЫВНАЯ SSH КОНСОЛЬ
-// ==========================================
-app.post('/api/vps/ssh/exec-direct', async (req, res) => {
-  const { command, cwd } = req.body;
-  try {
-    const realResult = await unifiedExecCommand(command, cwd);
-    return res.json({
-      stdout: realResult.stdout,
-      stderr: realResult.stderr,
-      output: realResult.output,
-      cwd: realResult.newCwd,
-      newCwd: realResult.newCwd,
-      exitCode: realResult.exitCode,
-    });
-  } catch (err: any) {
-    return res.json({
-      stdout: '',
-      stderr: err?.message || 'Ошибка выполнения',
-      output: `bash: ${err?.message || 'ошибка выполнения команды'}`,
-      cwd: cwd || '/root',
-      newCwd: cwd || '/root',
-      exitCode: 1,
-    });
-  }
-});
-
-// ==========================================
 // 9. УСИЛЕННАЯ АВТОРИЗАЦИЯ И ЗАЩИТА ПАНЕЛИ
 // ==========================================
 app.get('/api/vps/auth/status', (req, res) => {
@@ -1506,6 +1650,221 @@ app.get('/api/vps/auth/security-summary', (_req, res) => {
 app.post('/api/vps/auth/logout', (req, res) => {
   removeSessionToken(req.headers.authorization);
   res.json({ success: true });
+});
+
+// ==========================================
+// 9b. ДВУХФАКТОРНАЯ АУТЕНТИФИКАЦИЯ (TOTP)
+// ==========================================
+
+app.get('/api/vps/auth/2fa/status', (_req, res) => {
+  res.json({
+    enabled: twoFactorSettings.enabled,
+    mode: twoFactorSettings.mode,
+    verifiedAt: twoFactorSettings.verifiedAt,
+    backupCodesRemaining: twoFactorSettings.backupCodes.length,
+  });
+});
+
+app.post('/api/vps/auth/2fa/setup', async (req, res) => {
+  const adminName = getAdminUsername();
+  const secret = generateBase32Secret();
+  const uri = speakeasy.otpauthURL({
+    secret,
+    label: `VPS Sentinel:${adminName}`,
+    issuer: 'VPS Sentinel',
+    encoding: 'base32',
+  });
+  const qrCodeDataUrl = await QRCode.toDataURL(uri, { width: 220, margin: 1 }).catch(() => '');
+  const backupCodes = generateBackupCodes();
+  (twoFactorSettings as any)._pendingSecret = secret;
+  (twoFactorSettings as any)._pendingBackupCodes = backupCodes;
+  res.json({ success: true, secret, uri, qrCodeDataUrl, backupCodes });
+});
+
+app.post('/api/vps/auth/2fa/enable', (req, res) => {
+  const { token, mode } = req.body || {};
+  const pending = (twoFactorSettings as any)._pendingSecret;
+  if (!pending) {
+    return res.status(400).json({ success: false, error: 'Сначала создайте секрет (2fa/setup)' });
+  }
+  if (!token || !totpVerify(pending, String(token).replace(/\s/g, ''))) {
+    return res.status(401).json({ success: false, error: 'Неверный код. Проверьте время на устройстве.' });
+  }
+  const validModes = ['none', 'password_only', 'password_plus_2fa', '2fa_only'];
+  twoFactorSettings.mode = validModes.includes(mode) ? mode : 'password_plus_2fa';
+  twoFactorSettings.secret = pending;
+  twoFactorSettings.backupCodes = (twoFactorSettings as any)._pendingBackupCodes || [];
+  twoFactorSettings.enabled = twoFactorSettings.mode !== 'none' && twoFactorSettings.mode !== 'password_only';
+  twoFactorSettings.verifiedAt = new Date().toISOString();
+  delete (twoFactorSettings as any)._pendingSecret;
+  delete (twoFactorSettings as any)._pendingBackupCodes;
+  res.json({ success: true, mode: twoFactorSettings.mode, backupCodes: twoFactorSettings.backupCodes });
+});
+
+app.post('/api/vps/auth/2fa/disable', (req, res) => {
+  const { token } = req.body || {};
+  if (!twoFactorSettings.enabled || !twoFactorSettings.secret) {
+    return res.status(400).json({ success: false, error: '2FA не включена' });
+  }
+  const t = String(token || '').replace(/\s/g, '');
+  const okTotp = totpVerify(twoFactorSettings.secret, t);
+  const okBackup = twoFactorSettings.backupCodes.indexOf(t.toUpperCase()) >= 0;
+  if (!okTotp && !okBackup) {
+    return res.status(401).json({ success: false, error: 'Неверный код' });
+  }
+  twoFactorSettings.enabled = false;
+  twoFactorSettings.secret = null;
+  twoFactorSettings.backupCodes = [];
+  twoFactorSettings.mode = 'password_only';
+  res.json({ success: true });
+});
+
+function verifyTwoFactorToken(token: string): { ok: boolean; usedBackup?: boolean; error?: string } {
+  if (!twoFactorSettings.enabled || !twoFactorSettings.secret) {
+    return { ok: false, error: '2FA не настроена' };
+  }
+  const t = String(token || '').replace(/\s/g, '');
+  if (!t) return { ok: false, error: 'Введите код из приложения-аутентификатора' };
+  if (totpVerify(twoFactorSettings.secret, t)) return { ok: true };
+  const idx = twoFactorSettings.backupCodes.indexOf(t.toUpperCase());
+  if (idx >= 0) {
+    twoFactorSettings.backupCodes.splice(idx, 1);
+    return { ok: true, usedBackup: true };
+  }
+  return { ok: false, error: 'Неверный код 2FA' };
+}
+
+app.post('/api/vps/auth/2fa/verify', (req, res) => {
+  const ip = getClientIp(req);
+  const lock = checkIpLockout(ip);
+  if (lock.locked) {
+    res.setHeader('Retry-After', String(lock.retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      retryAfterSec: lock.retryAfterSec,
+      error: `Вход временно заблокирован (${lock.retryAfterSec} сек.)`,
+    });
+  }
+  const { token } = req.body || {};
+  const result = verifyTwoFactorToken(String(token || ''));
+  if (!result.ok) {
+    const fail = recordAuthFailure(ip, 'Invalid 2FA code');
+    if (fail.locked) {
+      res.setHeader('Retry-After', String(fail.retryAfterSec));
+      return res.status(429).json({ success: false, retryAfterSec: fail.retryAfterSec, error: 'Превышен лимит попыток' });
+    }
+    return res.status(401).json({ success: false, error: result.error });
+  }
+  clearAuthFailures(ip);
+  const adminName = getAdminUsername();
+  const sessionToken = createSessionToken(adminName, req);
+  res.json({ success: true, token: sessionToken, username: adminName, usedBackup: !!result.usedBackup });
+});
+
+// ==========================================
+// 9c. REAL WIREGUARD VPN МЕНЕДЖЕР
+// ==========================================
+
+function wgGenerateKeyPair(): { privateKey: string; publicKey: string } {
+  const privateKey = crypto.randomBytes(32);
+  privateKey[0] &= 248;
+  privateKey[31] &= 127;
+  privateKey[31] |= 64;
+  return { privateKey: privateKey.toString('base64'), publicKey: '' };
+}
+
+function wgGetEndpointHost(): string {
+  const ep = wireguardServerConfig.serverEndpoint || '';
+  return ep.split(':')[0] || 'SERVER_IP';
+}
+
+function wgClientToConfig(peer: WireGuardPeerConfig): string {
+  const host = wgGetEndpointHost();
+  return [
+    '[Interface]',
+    `PrivateKey = ${peer.privateKey}`,
+    `Address = ${peer.allowedIp}/32`,
+    'DNS = 1.1.1.1, 8.8.8.8',
+    'MTU = 1420',
+    '',
+    '[Peer]',
+    `PublicKey = ${wireguardServerConfig.publicKey || 'SERVER_PUBLIC_KEY'}`,
+    `Endpoint = ${host}:${wireguardServerConfig.listenPort}`,
+    'AllowedIPs = 0.0.0.0/0, ::/0',
+    'PersistentKeepalive = 25',
+  ].join('\n');
+}
+
+app.get('/api/vps/wireguard/config', (_req, res) => {
+  res.json({ server: wireguardServerConfig, peers: wireguardServerConfig.peers });
+});
+
+app.post('/api/vps/wireguard/server', (req, res) => {
+  const { listenPort, serverSubnet, serverEndpoint } = req.body || {};
+  if (listenPort !== undefined) {
+    const p = Number(listenPort);
+    if (!Number.isInteger(p) || p < 1 || p > 65535) {
+      return res.status(400).json({ success: false, error: 'Некорректный порт' });
+    }
+    wireguardServerConfig.listenPort = p;
+  }
+  if (serverSubnet) wireguardServerConfig.serverSubnet = String(serverSubnet);
+  if (serverEndpoint) wireguardServerConfig.serverEndpoint = String(serverEndpoint);
+  res.json({ success: true, server: wireguardServerConfig });
+});
+
+app.post('/api/vps/wireguard/peers', async (req, res) => {
+  const { name } = req.body || {};
+  if (!name || !String(name).trim()) {
+    return res.status(400).json({ success: false, error: 'Укажите имя клиента' });
+  }
+  const subnetMatch = wireguardServerConfig.serverSubnet.match(/^(\d+\.\d+\.\d+)\./);
+  let allowedIp = '';
+  if (subnetMatch) {
+    const prefix = subnetMatch[1];
+    const used = new Set(wireguardServerConfig.peers.map((p) => p.allowedIp));
+    for (let i = 2; i < 254; i++) {
+      const candidate = `${prefix}.${i}`;
+      if (!used.has(candidate)) {
+        allowedIp = candidate;
+        break;
+      }
+    }
+  }
+  if (!allowedIp) {
+    return res.status(400).json({ success: false, error: 'Нет свободных адресов в подсети' });
+  }
+  const kp = wgGenerateKeyPair();
+  const peer: WireGuardPeerConfig = {
+    name: String(name).trim().slice(0, 64),
+    privateKey: kp.privateKey,
+    publicKey: kp.publicKey || '(pubkey вычисляется на сервере командой wg pubkey)',
+    presharedKey: crypto.randomBytes(32).toString('base64'),
+    allowedIp,
+    enabled: true,
+    createdAt: new Date().toISOString(),
+  };
+  wireguardServerConfig.peers.push(peer);
+  const clientConfigText = wgClientToConfig(peer);
+  const qrCodeDataUrl = await QRCode.toDataURL(clientConfigText, { width: 260, margin: 1 }).catch(() => '');
+  res.json({ success: true, peer, clientConfigText, qrCodeDataUrl });
+});
+
+app.delete('/api/vps/wireguard/peers/:name', (req, res) => {
+  const before = wireguardServerConfig.peers.length;
+  wireguardServerConfig.peers = wireguardServerConfig.peers.filter((p) => p.name !== req.params.name);
+  if (wireguardServerConfig.peers.length === before) {
+    return res.status(404).json({ success: false, error: 'Пир не найден' });
+  }
+  res.json({ success: true });
+});
+
+app.get('/api/vps/wireguard/peers/:name/conf', (req, res) => {
+  const peer = wireguardServerConfig.peers.find((p) => p.name === req.params.name);
+  if (!peer) return res.status(404).json({ success: false, error: 'Пир не найден' });
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${peer.name}.conf"`);
+  res.send(wgClientToConfig(peer));
 });
 
 // ==========================================
@@ -1650,7 +2009,40 @@ app.post('/api/vps/https/apply-main-cert', (req, res) => {
     message: 'Основной сертификат сервера (/root/cert/ip/fullchain.pem) успешно применен к панели управления и настройкам. Соединение защищено.',
   });
 });
+// ==========================================
+// 11.2 ПРОВЕРКА ОБНОВЛЕНИЙ ПАНЕЛИ (GITHUB RELEASES)
+// ==========================================
+app.get('/api/vps/panel-update', async (req, res) => {
+  // Проверяем обновление в реальном времени при каждом запросе
+  await scheduleUpdateCheck();
+  res.json({
+    lastChecked: panelUpdateState.lastChecked,
+    updateInfo: panelUpdateState.updateInfo,
+  });
+});
 
+app.post('/api/vps/panel-update/install', async (req, res) => {
+  const info = panelUpdateState.updateInfo;
+  if (!info || !info.available) {
+    return res.status(400).json({ success: false, message: 'Обновление не найдено' });
+  }
+  const tag = info.latestVersion;
+  const result = await unifiedExecCommand(
+    `cd /opt/vps-sentinel && git fetch --tags && git checkout ${tag} && npm install && npm run build && pm2 restart vps-sentinel`,
+    '/opt/vps-sentinel'
+  );
+  res.json({
+    success: result.exitCode === 0,
+    message: result.exitCode === 0
+      ? `Панель успешно обновлена до версии ${tag}`
+      : `Ошибка обновления: ${result.output}`,
+    output: result.output,
+  });
+});
+
+// ==========================================
+// 12. ПАКЕТЫ ОС, ОБНОВЛЕНИЯ И ПЕРЕЗАПУСК
+// ==========================================
 // ==========================================
 // 12. ПАКЕТЫ ОС, ОБНОВЛЕНИЯ И ПЕРЕЗАПУСК
 // ==========================================
