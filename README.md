@@ -2,6 +2,12 @@
 
 # Sentiniel
 
+[![GitHub](https://img.shields.io/github/stars/dSerGout/sentiniel?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dSerGout/sentiniel)
+[![GitHub Forks](https://img.shields.io/github/forks/dSerGout/sentiniel?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dSerGout/sentiniel/fork)
+[![GitHub Watchers](https://img.shields.io/github/watches/dSerGout/sentiniel?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dSerGout/sentiniel/watch)
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%200%20100%20100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>" type="image/svg+xml">
+
 Self-hosted Linux VPS control panel: real-time telemetry, DDoS/intrusion shield, AI server manager, SSH terminal, firewall/VPN control, SSL/TLS and automated backups.
 
 🌐 **Language / Язык:** [🇬🇧 English](#-english) · [🇷🇺 Русский](#-русский) · [📘 English guide](docs/en.md) · [📘 Русская инструкция](docs/ru.md)
@@ -35,12 +41,6 @@ Self-hosted Linux VPS control panel: real-time telemetry, DDoS/intrusion shield,
 - **Injection & Port Scan Shield**: Strict payload validation blocks prototype pollution (`__proto__`, `constructor`), null bytes, Mongo/operator keys, and SQL/XSS injection patterns across API bodies and query strings, while unauthenticated `/api/vps/*` calls immediately fail closed with `401`.
 
 ### One-Command VPS Installation (`installer.sh`)
-
-Run as `root` on Ubuntu 22.04/24.04, Debian 11/12, or RHEL-based Linux servers. Replace `dSerGout` and `sentiniel` with your GitHub username and repository name:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh | sudo bash
-```
 
 Or run non-interactively with environment variables:
 
@@ -149,13 +149,7 @@ npm start         # Run production server (dist/server.cjs)
 
 ### Быстрая установка на VPS (`installer.sh`)
 
-Запустите скрипт от имени `root` на сервере Ubuntu, Debian или RHEL/Alma/Rocky. Замените `dSerGout` и `sentiniel` на ваше имя пользователя и название репозитория на GitHub:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh | sudo bash
-```
-
-Или запустите в неинтерактивном режиме с переменными окружения:
+Интерактивный установщик (`RU` / `EN`) выполнит следующие шаги:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dSerGout/sentiniel/main/installer.sh | sudo bash -s -- --non-interactive   PANEL_PORT=5000   INSTALL_DIR=/opt/vps-sentinel   SSL_MODE=1   ADMIN_USER=admin   ADMIN_PASS='YourStrongPassword123!'
